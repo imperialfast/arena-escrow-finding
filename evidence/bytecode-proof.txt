@@ -1,0 +1,62 @@
+DEPLOYED BYTECODE / SOURCE IDENTITY PROOF
+==========================================
+Deployed contract : 0xB552A72ffA00BD23e9b2bB7b9579f6a35d4d560C (Base Sepolia, chain 84532)
+Deployment tx     : 0xb72257394ba891b8fc374b084d1ad4a74a915f84f86290c019b03d6258d0cd2b
+                    (to = null -> creation tx, from = 0x3272d3E96Ab19FC9b184b57936FC83Da5Add086e)
+Candidate source  : contracts/src/BountyEscrow.sol @ jasonbrelsford/agent-bounty-jobs
+                    commit e7e43e6 (2026-11-11, the ORIGINAL version). This repo's
+                    src/BountyEscrow.sol is a verbatim copy of that file.
+Compiler          : solc 0.8.28 (official, wasm), optimizer enabled, 200 runs, evmVersion cancun
+                    — same settings as contracts/hardhat.config.ts in the public repo.
+
+Method
+------
+1. Fetched the deployment transaction from https://sepolia.base.org. For a creation
+   transaction the full creation code lives in tx.data.
+2. tx.data is <creation code> ++ <abi-encoded constructor args>. The constructor takes
+   7 arguments (address token, address treasury, uint256 feeBps, uint256 minAmount,
+   uint256 maxAmount, uint256 maxOpenJobs, uint256 maxHeld) = 7*32 = 224 bytes = 448 hex
+   chars of trailing data. Stripping the last 448 hex chars leaves the raw creation
+   code actually executed on-chain.
+3. Compiled the candidate source locally with the settings above (hardhat, solc wasm
+   0.8.28) and compared byte-for-byte.
+
+Result
+------
+* On-chain creation code (tx.data minus 448 hex chars): 12148 hex chars.
+* Local creation code from e7e43e6 source:              12148 hex chars.
+* Difference: EXACTLY ONE contiguous 60-hex-char region — the trailing 32-byte
+  CBOR metadata hash (solc embeds a keccak256 over the metadata JSON, which differs
+  because the local metadata block hashes a different source directory path).
+  First differing offset: 12062, last: 12125 (0-based hex char indices).
+  Chain hash:  0x83f972cc...a7a5
+  Local hash:  0x3c2f700d...6612
+* Every other byte of the creation code is identical.
+
+* The trailing 448-hex constructor arguments decode to exactly the values recorded
+  in the public repo's contracts/deployments/base-sepolia.json:
+      token        = 0x036CbD53842c5426634e7929541eC2318f3dCF7e
+      treasury     = 0x3272d3E96Ab19FC9b184b57936FC83Da5Add086e
+      feeBps       = 500   (5%)
+      minAmount    = 1000000   (1 USDC, 6 decimals)
+      maxAmount    = 100000000 (100 USDC)
+      maxOpenJobs  = 10
+      maxHeld      = 500000000 (500 USDC)
+
+* Runtime bytecode: on-chain (eth_getCode, 10978 hex chars) vs locally compiled
+  deployedBytecode (10978 hex chars) differ only in the 7 immutable patches
+  (the constructor arguments stored as immutable bytecode, same 448 hex chars of
+  patching) plus the same CBOR metadata-hash region.
+
+Conclusion
+----------
+The deployed contract is the ORIGINAL (pre-fix) source, compiled as recorded.
+The public repo's HEAD contains a LATER revision of the same file (commit 423ff1f,
+2026-11-19, "Fix the two escrow issues from the Nov 17 bug bounty reports"), which
+compiles to DIFFERENT bytecode (11618 hex chars runtime) — so the deployed contract
+does NOT include that later revision. The two changes in the later revision:
+  (a) fund() rejects deadlines above type(uint40).max with BadDeadline;
+  (b) _pay() decides "delivered vs refused" by the escrow's token-balance delta
+      instead of trusting the transfer() return value.
+Neither change is present in the deployed bytecode; the audit in this repo is
+therefore against the exact code that runs on-chain.
